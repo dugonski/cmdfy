@@ -11,6 +11,7 @@ from textual.widgets import Input, Static
 
 from cmdfy.audio import AudioSource
 from cmdfy.cover import shrink, to_text
+from cmdfy.commands import matching
 from cmdfy.history import History
 from cmdfy.player import PlaybackState
 
@@ -165,11 +166,12 @@ class Visualizer(Widget):
 
 
 class CommandInput(Input):
-    """Caixa de comandos com histórico: ↑ e ↓ percorrem os comandos já usados."""
+    """Caixa de comandos: ↑ e ↓ percorrem o histórico, Tab completa com o primeiro da lista."""
 
     BINDINGS = [
         Binding("up", "history_previous", show=False),
         Binding("down", "history_next", show=False),
+        Binding("tab", "complete", show=False),
     ]
 
     def __init__(self, history: History, **kwargs) -> None:
@@ -187,3 +189,15 @@ class CommandInput(Input):
 
     def action_history_next(self) -> None:
         self._show(self.history.next())
+
+    def action_complete(self) -> None:
+        """Troca o que foi digitado pelo primeiro comando da lista de sugestões."""
+        value = self.value
+        if not value.startswith("/") or " " in value:
+            return  # fora de um comando ou já digitando os argumentos
+        found = matching(value)
+        if not found:
+            return
+        first = found[0]
+        # comando com argumento já ganha o espaço, para seguir digitando
+        self._show(first.name + (" " if first.args else ""))

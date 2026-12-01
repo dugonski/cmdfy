@@ -174,3 +174,23 @@ def test_seta_para_cima_recupera_comando():
             assert cmd.value == ""
 
     asyncio.run(run())
+
+
+def test_tab_completa_com_o_primeiro_da_lista():
+    async def run():
+        app = CmdfyApp(DemoPlayer(), SimulatedSource())
+        async with app.run_test(size=(90, 30)) as pilot:
+            cmd = app.query_one("#cmd")
+            await pilot.press("slash", "p", "tab")
+            assert cmd.value == "/prev"  # primeiro de /prev, /play, /pause
+            assert app.focused is cmd  # o tab não pula para outro lugar
+            cmd.value = "/se"
+            await pilot.press("tab")
+            assert cmd.value == "/search "  # tem argumento: já vem com espaço
+            await pilot.press(*"chuva", "tab")
+            assert cmd.value == "/search chuva"  # nos argumentos o tab não mexe
+            cmd.value = "/xyz"
+            await pilot.press("tab")
+            assert cmd.value == "/xyz"
+
+    asyncio.run(run())
