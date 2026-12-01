@@ -1,0 +1,60 @@
+import asyncio
+
+import numpy as np
+import pytest
+
+from cmdfy.app import CmdfyApp
+from cmdfy.audio import RATE, WINDOW, SimulatedSource, spectrum_bands
+from cmdfy.commands import matching, parse_time
+from cmdfy.player import DemoPlayer
+from cmdfy.widgets import Visualizer, fmt_ms
+
+
+def test_seno_de_1khz_cai_na_banda_certa():
+    t = np.arange(WINDOW) / RATE
+    levels = spectrum_bands(0.5 * np.sin(2 * np.pi * 1000 * t), 32)
+    edges = np.geomspace(40, 16_000, 33)
+    expected = int(np.searchsorted(edges, 1000)) - 1
+    assert abs(int(levels.argmax()) - expected) <= 1
+    assert levels.min() >= 0 and levels.max() <= 1
+
+
+def test_silencio_fica_zerado():
+    assert spectrum_bands(np.zeros(WINDOW), 16).max() == 0
+
+
+def test_formatos():
+    assert fmt_ms(0) == "0:00"
+    assert fmt_ms(214_000) == "3:34"
+    assert parse_time("1:30") == 90_000
+    assert parse_time("45") == 45_000
+    with pytest.raises(ValueError):
+        parse_time("abc")
+
+
+def test_autocomplete():
+    assert [c.name for c in matching("/p")] == ["/prev", "/play", "/pause"]
+    assert [c.name for c in matching("/vol 50")] == ["/vol"]
+
+
+def test_app_demo_responde_aos_atalhos():
+    async def run():
+        player = DemoPlayer()
+        app = CmdfyApp(player, SimulatedSource())
+        async with app.run_test(size=(90, 30)) as pilot:
+            await pilot.pause(0.3)
+            assert app.state.title == "Neon Sobre o Asfalto"
+            await pilot.press("n")
+            await pilot.pause(0.3)
+            assert app.state.title == "Café às Três"
+            await pilot.press("space")
+            await pilot.pause(0.3)
+            assert app.state.is_playing is False
+            await pilot.press("v")
+            assert app.query_one(Visualizer).mode == "onda"
+            await pilot.press("slash", *"search", "space", *"chuva", "enter")
+            await pilot.pause(0.3)
+            assert app.state.title == "Chuva no Terminal"
+            assert app.focused is None
+
+    asyncio.run(run())
