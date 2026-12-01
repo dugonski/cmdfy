@@ -44,9 +44,11 @@ cmdfy --demo
 | `v` | alterna barras, onda e desligado |
 | `/` | abre a caixa de comandos |
 | `?` | mostra os atalhos |
+| `↑` / `↓` | percorre o histórico de comandos |
+| `Tab` | completa com o primeiro comando da lista |
 | `q` | sai |
 
-Comandos: `/next`, `/prev`, `/play`, `/pause`, `/search <termo>`, `/vol <0-100>`, `/seek <m:ss>`, `/shuffle`, `/like`, `/device [número]`, `/vis barras|onda|off`, `/help`, `/quit`. Texto sem `/` vira busca.
+Comandos: `/next`, `/prev`, `/play`, `/pause`, `/search <termo>`, `/vol <0-100>`, `/seek <m:ss>`, `/shuffle`, `/like`, `/device [número]`, `/vis barras|onda|off`, `/help`, `/quit`. Texto sem `/` vira busca. O histórico de comandos fica salvo em `~/.config/cmdfy/historico` e continua disponível na próxima vez que você abrir o cmdfy.
 
 ## Layout
 
