@@ -19,7 +19,8 @@ from cmdfy.audio import AudioSource, open_source
 from cmdfy.commands import COMMANDS, matching, parse_time
 from cmdfy.player import DemoPlayer, PlaybackState, SpotifyPlayer, explain
 from cmdfy.cover import palette, pixelate
-from cmdfy.widgets import GRADIENT, GREEN, Cover, NowPlaying, Progress, Visualizer
+from cmdfy.history import History
+from cmdfy.widgets import GRADIENT, GREEN, CommandInput, Cover, NowPlaying, Progress, Visualizer
 
 KEYS = "espaço pausa · n/p faixa · ←/→ 10s · +/- vol · v visual · / comandos · q sair"
 
@@ -81,13 +82,17 @@ class CmdfyApp(App):
         Binding("v", "cycle_vis", show=False),
         Binding("slash", "command", show=False),
         Binding("question_mark", "show_keys", show=False),
+        Binding("up", "recall", show=False),
         Binding("escape", "leave_input", show=False),
         Binding("q", "quit", show=False),
         Binding("ctrl+c", "quit", show=False, priority=True),
     ]
 
-    def __init__(self, player, source: AudioSource, notice: str | None = None) -> None:
+    def __init__(
+        self, player, source: AudioSource, notice: str | None = None, history: History | None = None
+    ) -> None:
         super().__init__()
+        self.history = history or History()
         self.player = player
         self.source = source
         self.state: PlaybackState | None = None
@@ -106,8 +111,9 @@ class CmdfyApp(App):
                 yield Progress(id="progress")
         yield Visualizer(self.source, id="vis")
         yield Static(id="status")
-        yield Input(
-            placeholder="›  /comandos   ? atalhos",
+        yield CommandInput(
+            self.history,
+            placeholder="›  /comandos   ? atalhos   ↑ histórico",
             id="cmd",
             select_on_focus=False,
             suggester=SuggestFromList([c.name for c in COMMANDS], case_sensitive=False),
@@ -254,9 +260,16 @@ class CmdfyApp(App):
         cmd.value = "/"
         cmd.cursor_position = 1
 
+    def action_recall(self) -> None:
+        """↑ fora da caixa de comandos: abre a caixa já com o último comando."""
+        cmd = self.query_one("#cmd", CommandInput)
+        cmd.focus()
+        cmd.action_history_previous()
+
     def action_leave_input(self) -> None:
         cmd = self.query_one("#cmd", Input)
         cmd.value = ""
+        self.history.reset()
         self.set_focus(None)
 
     # ── caixa de comandos ─────────────────────────────────────────────────
@@ -285,6 +298,7 @@ class CmdfyApp(App):
         self.query_one("#hints", Static).update("")
         self.set_focus(None)
         if raw:
+            self.history.add(raw)
             self.execute(raw)
 
     def execute(self, raw: str) -> None:
@@ -418,7 +432,8 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
 
     source, notice = open_source(cfg.audio_device, force_simulated=args.sem_audio)
-    CmdfyApp(player, source, notice).run()
+    history = History(config.config_dir() / "historico")
+    CmdfyApp(player, source, notice, history).run()
 
 
 if __name__ == "__main__":

@@ -6,10 +6,12 @@ import numpy as np
 from rich.text import Text
 from textual.reactive import reactive
 from textual.widget import Widget
-from textual.widgets import Static
+from textual.binding import Binding
+from textual.widgets import Input, Static
 
 from cmdfy.audio import AudioSource
 from cmdfy.cover import shrink, to_text
+from cmdfy.history import History
 from cmdfy.player import PlaybackState
 
 GREEN = "#1db954"
@@ -160,3 +162,28 @@ class Visualizer(Widget):
             if row < h - 1:
                 text.append("\n")
         return text
+
+
+class CommandInput(Input):
+    """Caixa de comandos com histórico: ↑ e ↓ percorrem os comandos já usados."""
+
+    BINDINGS = [
+        Binding("up", "history_previous", show=False),
+        Binding("down", "history_next", show=False),
+    ]
+
+    def __init__(self, history: History, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.history = history
+
+    def _show(self, value: str | None) -> None:
+        if value is None:
+            return
+        self.value = value
+        self.cursor_position = len(value)
+
+    def action_history_previous(self) -> None:
+        self._show(self.history.previous(self.value))
+
+    def action_history_next(self) -> None:
+        self._show(self.history.next())

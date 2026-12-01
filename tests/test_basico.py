@@ -134,3 +134,43 @@ def test_layout_se_adapta_ao_tamanho_da_janela():
             assert app.query_one(Visualizer).size.height == 0  # muito baixa: sem ondas
 
     asyncio.run(run())
+
+
+def test_historico_navega_e_salva(tmp_path):
+    from cmdfy.history import History
+
+    arquivo = tmp_path / "historico"
+    h = History(arquivo)
+    for cmd in ["/vol 40", "/next", "/next", "/search chuva"]:
+        h.add(cmd)
+    assert h.items == ["/vol 40", "/next", "/search chuva"]  # sem repetição seguida
+
+    assert h.previous("/se") == "/search chuva"
+    assert h.previous("") == "/next"
+    assert h.previous("") == "/vol 40"
+    assert h.previous("") is None  # já está no mais antigo
+    assert h.next() == "/next"
+    assert h.next() == "/search chuva"
+    assert h.next() == "/se"  # volta ao que estava sendo digitado
+
+    assert History(arquivo).items == h.items  # sobrevive entre sessões
+
+
+def test_seta_para_cima_recupera_comando():
+    from cmdfy.history import History
+
+    async def run():
+        app = CmdfyApp(DemoPlayer(), SimulatedSource(), history=History())
+        async with app.run_test(size=(90, 30)) as pilot:
+            await pilot.press("slash", *"vol", "space", "5", "0", "enter")
+            await pilot.press("slash", "n", "e", "x", "t", "enter")
+            await pilot.pause(0.2)
+            await pilot.press("up")  # fora da caixa: abre já com o último
+            cmd = app.query_one("#cmd")
+            assert cmd.value == "/next" and app.focused is cmd
+            await pilot.press("up")
+            assert cmd.value == "/vol 50"
+            await pilot.press("down", "down")
+            assert cmd.value == ""
+
+    asyncio.run(run())
