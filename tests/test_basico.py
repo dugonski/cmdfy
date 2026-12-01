@@ -1,0 +1,114 @@
+import asyncio
+
+import numpy as np
+import pytest
+
+from cmdfy.app import CmdfyApp
+from cmdfy.audio import RATE, WINDOW, SimulatedSource, spectrum_bands
+from cmdfy.commands import matching, parse_time
+from cmdfy.player import DemoPlayer
+from cmdfy.widgets import Visualizer, fmt_ms
+
+
+def test_seno_de_1khz_cai_na_banda_certa():
+    t = np.arange(WINDOW) / RATE
+    levels = spectrum_bands(0.5 * np.sin(2 * np.pi * 1000 * t), 32)
+    edges = np.geomspace(40, 16_000, 33)
+    expected = int(np.searchsorted(edges, 1000)) - 1
+    assert abs(int(levels.argmax()) - expected) <= 1
+    assert levels.min() >= 0 and levels.max() <= 1
+
+
+def test_silencio_fica_zerado():
+    assert spectrum_bands(np.zeros(WINDOW), 16).max() == 0
+
+
+def test_formatos():
+    assert fmt_ms(0) == "0:00"
+    assert fmt_ms(214_000) == "3:34"
+    assert parse_time("1:30") == 90_000
+    assert parse_time("45") == 45_000
+    with pytest.raises(ValueError):
+        parse_time("abc")
+
+
+def test_autocomplete():
+    assert [c.name for c in matching("/p")] == ["/prev", "/play", "/pause"]
+    assert [c.name for c in matching("/vol 50")] == ["/vol"]
+
+
+def test_app_demo_responde_aos_atalhos():
+    async def run():
+        player = DemoPlayer()
+        app = CmdfyApp(player, SimulatedSource())
+        async with app.run_test(size=(90, 30)) as pilot:
+            await pilot.pause(0.3)
+            assert app.state.title == "Neon Sobre o Asfalto"
+            await pilot.press("n")
+            await pilot.pause(0.3)
+            assert app.state.title == "Café às Três"
+            await pilot.press("space")
+            await pilot.pause(0.3)
+            assert app.state.is_playing is False
+            await pilot.press("v")
+            assert app.query_one(Visualizer).mode == "onda"
+            await pilot.press("slash", *"search", "space", *"chuva", "enter")
+            await pilot.pause(0.3)
+            assert app.state.title == "Chuva no Terminal"
+            assert app.focused is None
+
+    asyncio.run(run())
+
+
+class FakeLoopback:
+    error = None
+
+    def __init__(self):
+        self.level = 0.0
+
+    def rms(self):
+        return self.level
+
+    def spectrum(self, n):
+        return np.full(n, 0.5)
+
+    def waveform(self, n):
+        return np.zeros(n)
+
+    def stop(self):
+        pass
+
+
+def test_som_em_outro_aparelho_usa_simulacao():
+    from cmdfy.audio import AutoSource
+
+    lb = FakeLoopback()
+    src = AutoSource(lb, SimulatedSource())
+    assert src.name == "simulado"  # computador em silêncio: música está no celular
+    lb.level = 0.2
+    assert src.name == "áudio do sistema"
+    assert np.allclose(src.spectrum(8), 0.5)
+
+
+def test_simulacao_muda_por_faixa():
+    a, b = SimulatedSource(), SimulatedSource()
+    a.set_track("faixa-1")
+    b.set_track("faixa-2")
+    assert a._bpm != b._bpm or a._seed != b._seed
+    c = SimulatedSource()
+    c.set_track("faixa-1")
+    assert (c._bpm, c._seed) == (a._bpm, a._seed)
+
+
+def test_capa_vira_pixel_art_e_paleta():
+    from cmdfy.cover import demo_cover, palette, pixelate, to_text
+
+    img = demo_cover(0)
+    art = pixelate(img)
+    assert art.size == (16, 16)
+    assert len(art.getcolors()) <= 12
+    assert len(to_text(art).plain.splitlines()) == 8
+
+    cores = palette(img)
+    assert len(cores) == 8 and all(c.startswith("#") and len(c) == 7 for c in cores)
+    assert palette(demo_cover(0)) != palette(demo_cover(2))  # cada capa, uma paleta

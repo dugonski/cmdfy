@@ -1,0 +1,146 @@
+"""Widgets da interface: faixa atual, visualizador, barra de progresso e dicas."""
+
+from __future__ import annotations
+
+import numpy as np
+from rich.text import Text
+from textual.reactive import reactive
+from textual.widget import Widget
+from textual.widgets import Static
+
+from cmdfy.audio import AudioSource
+from cmdfy.player import PlaybackState
+
+GREEN = "#1db954"
+EIGHTHS = " ▁▂▃▄▅▆▇█"
+GRADIENT = ["#1db954", "#1ed760", "#3ee08f", "#5fe6b3", "#7fe9d0", "#9be7ff", "#b9dcff", "#d6ccff"]
+BRAILLE_BITS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+
+
+def fmt_ms(ms: int) -> str:
+    s = max(0, ms) // 1000
+    return f"{s // 60}:{s % 60:02d}"
+
+
+class NowPlaying(Static):
+    def show(self, st: PlaybackState | None) -> None:
+        text = Text()
+        if st is None or not st.title:
+            text.append("nada tocando\n", style="bold")
+            text.append("abra o spotify em algum aparelho e dê play", style="dim")
+        else:
+            icon = "▶" if st.is_playing else "⏸"
+            text.append(f"{icon} ", style=GREEN)
+            text.append(st.title, style="bold")
+            if st.shuffle:
+                text.append("  ⇄", style=GREEN)
+            text.append("\n  ")
+            text.append(st.artist, style="")
+            if st.album:
+                text.append(f" · {st.album}", style="dim")
+        self.update(text)
+
+
+class Cover(Static):
+    """Capa do álbum em pixel art."""
+
+    DEFAULT_CSS = "Cover { width: 16; height: 8; }"
+
+    def on_mount(self) -> None:
+        self.clear()
+
+    def clear(self) -> None:
+        empty = Text()
+        for row in range(8):
+            if row:
+                empty.append("\n")
+            empty.append("♪".center(16) if row == 3 else " " * 16, style="on #1a1a1a grey35")
+        self.update(empty)
+
+
+class Progress(Widget):
+    DEFAULT_CSS = "Progress { height: 1; }"
+
+    state: reactive[PlaybackState | None] = reactive(None, always_update=True)
+
+    def render(self) -> Text:
+        st = self.state
+        pos, total = (st.progress_now(), st.duration_ms) if st else (0, 0)
+        left, right = fmt_ms(pos), fmt_ms(total)
+        width = max(10, self.size.width - len(left) - len(right) - 2)
+        ratio = pos / total if total else 0
+        head = min(width - 1, int(ratio * width))
+        text = Text(left + " ", style="dim")
+        text.append("━" * head, style=GREEN)
+        text.append("●", style="bold white" if st else "dim")
+        text.append("─" * (width - head - 1), style="grey30")
+        text.append(" " + right, style="dim")
+        return text
+
+
+class Visualizer(Widget):
+    """Espectro em barras ou forma de onda em braille, redesenhado a 30 fps."""
+
+    MODES = ("barras", "onda", "off")
+    mode: reactive[str] = reactive("barras")
+
+    def __init__(self, source: AudioSource, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.source = source
+        self.palette: list[str] = list(GRADIENT)  # trocada pela paleta da capa
+        self._levels = np.zeros(0)
+
+    def on_mount(self) -> None:
+        self.set_interval(1 / 30, self.refresh)
+
+    def render(self) -> Text:
+        w, h = self.size.width, self.size.height
+        if w <= 0 or h <= 0 or self.mode == "off":
+            return Text("")
+        if self.mode == "onda":
+            return self._render_wave(w, h)
+        return self._render_bars(w, h)
+
+    def _render_bars(self, w: int, h: int) -> Text:
+        n = (w + 1) // 2  # uma barra a cada duas colunas
+        new = self.source.spectrum(n)
+        if len(self._levels) != n:
+            self._levels = new
+        else:  # sobe na hora, desce devagar
+            self._levels = np.maximum(new, self._levels * 0.82)
+        eighths = (self._levels * h * 8).astype(int)
+
+        text = Text()
+        for row in range(h):
+            base = (h - 1 - row) * 8
+            color = self._row_color(row, h)
+            line = "".join(EIGHTHS[min(8, max(0, e - base))] + " " for e in eighths)[:w]
+            text.append(line, style=color)
+            if row < h - 1:
+                text.append("\n")
+        return text
+
+    def _row_color(self, row: int, h: int) -> str:
+        pal = self.palette
+        return pal[min(len(pal) - 1, (h - 1 - row) * len(pal) // h)]
+
+    def _render_wave(self, w: int, h: int) -> Text:
+        xs, ys = w * 2, h * 4
+        wave = self.source.waveform(xs)
+        y = np.round((1 - (wave * 0.9 + 1) / 2) * (ys - 1)).astype(int)
+        cells = np.zeros((h, w), dtype=np.int32)
+        prev = y[0]
+        for x in range(xs):
+            lo, hi = sorted((prev, y[x]))
+            for yy in range(lo, hi + 1):  # liga um ponto ao outro para a linha não falhar
+                cells[yy // 4, x // 2] |= BRAILLE_BITS[yy % 4][x % 2]
+            prev = y[x]
+        text = Text()
+        for row in range(h):
+            # mais claro no centro (perto do zero da onda), mais escuro nas pontas
+            dist = abs(row - (h - 1) / 2) / max(1, h / 2)
+            color = self.palette[int((1 - dist) * (len(self.palette) - 1))]
+            text.append("".join(chr(0x2800 + c) for c in cells[row]), style=color)
+            if row < h - 1:
+                text.append("\n")
+        return text
