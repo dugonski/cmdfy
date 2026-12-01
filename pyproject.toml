@@ -10,6 +10,7 @@ dependencies = [
     "spotipy>=2.24",
     "numpy>=1.26",
     "soundcard>=0.4.3",
+    "pillow>=13.0.0",
 ]
 
 [project.scripts]

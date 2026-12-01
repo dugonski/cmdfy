@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+import zlib
 
 import numpy as np
 
@@ -14,6 +15,8 @@ WINDOW = 2048
 FMIN, FMAX = 40.0, 16_000.0
 DB_FLOOR, DB_CEIL = -80.0, -12.0
 TILT_DB_PER_OCTAVE = 3.0  # música tem menos energia nos agudos; compensa um pouco
+SILENCE_RMS = 1e-4  # abaixo disso o áudio do sistema é considerado silêncio
+SILENCE_GRACE_S = 1.5  # tempo de silêncio antes de trocar para a simulação
 
 
 def spectrum_bands(samples: np.ndarray, n: int, rate: int = RATE) -> np.ndarray:
@@ -95,6 +98,9 @@ class LoopbackSource(AudioSource):
         with self._lock:
             return self._buf.copy()
 
+    def rms(self) -> float:
+        return float(np.sqrt(np.mean(np.square(self._snapshot(), dtype=np.float64))))
+
     def spectrum(self, n: int) -> np.ndarray:
         return spectrum_bands(self._snapshot(), n)
 
@@ -112,10 +118,17 @@ class SimulatedSource(AudioSource):
 
     def __init__(self, bpm: float = 118) -> None:
         self._bpm = bpm
+        self._seed = 0.0
         self._start = time.monotonic()
         self._energy = 1.0
         self._last = self._start
         self.error = None
+
+    def set_track(self, track_id: str | None) -> None:
+        """Cada faixa ganha um andamento e um desenho próprios, sempre iguais para a mesma faixa."""
+        h = zlib.crc32((track_id or "").encode())
+        self._bpm = 84 + h % 64
+        self._seed = (h >> 8) % 1000 / 1000 * 2 * math.pi
 
     def _step(self) -> float:
         now = time.monotonic()
@@ -129,10 +142,11 @@ class SimulatedSource(AudioSource):
         x = np.linspace(0, 1, n)
         beat = abs(math.sin(math.pi * t * self._bpm / 60)) ** 6
         shape = 0.75 - 0.35 * x
+        k = self._seed
         motion = (
-            0.18 * np.sin(x * 23 + t * 3.1)
-            + 0.12 * np.sin(x * 57 - t * 5.3)
-            + 0.08 * np.sin(x * 131 + t * 8.7)
+            0.18 * np.sin(x * (23 + k) + t * 3.1 + k)
+            + 0.12 * np.sin(x * (57 - k) - t * 5.3)
+            + 0.08 * np.sin(x * 131 + t * 8.7 + 2 * k)
         )
         kick = beat * 0.35 * np.exp(-x * 6)
         return np.clip((shape + motion + kick) * self._energy, 0, 1)
@@ -148,11 +162,68 @@ class SimulatedSource(AudioSource):
         return np.clip(wave * self._energy, -1, 1)
 
 
-def open_source(device: str | None, force_simulated: bool = False) -> tuple[AudioSource, str | None]:
-    """Tenta capturar o áudio do sistema. Se não conseguir, devolve a simulação e o motivo."""
+class AutoSource(AudioSource):
+    """Usa o áudio do sistema quando há som. Se estiver em silêncio, usa a simulação.
+
+    Assim as ondas aparecem mesmo quando a música toca em outro aparelho (celular,
+    caixa de som, TV): o computador fica em silêncio e a simulação assume.
+    """
+
+    def __init__(self, loopback: LoopbackSource | None, simulated: SimulatedSource) -> None:
+        self.loopback = loopback
+        self.simulated = simulated
+        self._last_sound = -math.inf
+        self._playing = True
+
+    @property
+    def playing(self) -> bool:
+        return self._playing
+
+    @playing.setter
+    def playing(self, value: bool) -> None:
+        self._playing = value
+        self.simulated.playing = value
+
+    @property
+    def error(self) -> Exception | None:
+        return self.loopback.error if self.loopback else None
+
+    def set_track(self, track_id: str | None) -> None:
+        self.simulated.set_track(track_id)
+
+    def using_loopback(self) -> bool:
+        lb = self.loopback
+        if lb is None or lb.error is not None:
+            return False
+        now = time.monotonic()
+        if lb.rms() > SILENCE_RMS:
+            self._last_sound = now
+        return now - self._last_sound < SILENCE_GRACE_S
+
+    @property
+    def name(self) -> str:
+        return "áudio do sistema" if self.using_loopback() else "simulado"
+
+    def _active(self) -> AudioSource:
+        return self.loopback if self.using_loopback() else self.simulated
+
+    def spectrum(self, n: int) -> np.ndarray:
+        return self._active().spectrum(n)
+
+    def waveform(self, n: int) -> np.ndarray:
+        return self._active().waveform(n)
+
+    def stop(self) -> None:
+        if self.loopback:
+            self.loopback.stop()
+
+
+def open_source(device: str | None, force_simulated: bool = False) -> tuple[AutoSource, str | None]:
+    """Prepara a captura do sistema com a simulação de reserva. Devolve a fonte e um aviso, se houver."""
+    simulated = SimulatedSource()
     if force_simulated:
-        return SimulatedSource(), None
+        return AutoSource(None, simulated), None
     try:
-        return LoopbackSource(device), None
+        return AutoSource(LoopbackSource(device), simulated), None
     except Exception as exc:
-        return SimulatedSource(), f"sem captura de áudio ({exc.__class__.__name__}) · usando simulação"
+        return AutoSource(None, simulated), f"sem captura de áudio ({exc.__class__.__name__}) · usando simulação"

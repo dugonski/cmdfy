@@ -58,3 +58,57 @@ def test_app_demo_responde_aos_atalhos():
             assert app.focused is None
 
     asyncio.run(run())
+
+
+class FakeLoopback:
+    error = None
+
+    def __init__(self):
+        self.level = 0.0
+
+    def rms(self):
+        return self.level
+
+    def spectrum(self, n):
+        return np.full(n, 0.5)
+
+    def waveform(self, n):
+        return np.zeros(n)
+
+    def stop(self):
+        pass
+
+
+def test_som_em_outro_aparelho_usa_simulacao():
+    from cmdfy.audio import AutoSource
+
+    lb = FakeLoopback()
+    src = AutoSource(lb, SimulatedSource())
+    assert src.name == "simulado"  # computador em silêncio: música está no celular
+    lb.level = 0.2
+    assert src.name == "áudio do sistema"
+    assert np.allclose(src.spectrum(8), 0.5)
+
+
+def test_simulacao_muda_por_faixa():
+    a, b = SimulatedSource(), SimulatedSource()
+    a.set_track("faixa-1")
+    b.set_track("faixa-2")
+    assert a._bpm != b._bpm or a._seed != b._seed
+    c = SimulatedSource()
+    c.set_track("faixa-1")
+    assert (c._bpm, c._seed) == (a._bpm, a._seed)
+
+
+def test_capa_vira_pixel_art_e_paleta():
+    from cmdfy.cover import demo_cover, palette, pixelate, to_text
+
+    img = demo_cover(0)
+    art = pixelate(img)
+    assert art.size == (16, 16)
+    assert len(art.getcolors()) <= 12
+    assert len(to_text(art).plain.splitlines()) == 8
+
+    cores = palette(img)
+    assert len(cores) == 8 and all(c.startswith("#") and len(c) == 7 for c in cores)
+    assert palette(demo_cover(0)) != palette(demo_cover(2))  # cada capa, uma paleta

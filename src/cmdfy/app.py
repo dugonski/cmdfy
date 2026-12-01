@@ -10,7 +10,7 @@ from rich.text import Text
 from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal
+from textual.containers import Horizontal, Vertical
 from textual.suggester import SuggestFromList
 from textual.widgets import Input, Static
 
@@ -18,7 +18,8 @@ from cmdfy import __version__, config
 from cmdfy.audio import AudioSource, open_source
 from cmdfy.commands import COMMANDS, matching, parse_time
 from cmdfy.player import DemoPlayer, PlaybackState, SpotifyPlayer, explain
-from cmdfy.widgets import GREEN, NowPlaying, Progress, Visualizer
+from cmdfy.cover import palette, pixelate, to_text
+from cmdfy.widgets import GRADIENT, GREEN, Cover, NowPlaying, Progress, Visualizer
 
 KEYS = "espaço pausa · n/p faixa · ←/→ 10s · +/- vol · v visual · / comandos · q sair"
 
@@ -33,9 +34,11 @@ class CmdfyApp(App):
     #header {{ height: 3; border: round {GREEN}; padding: 0 1; }}
     #brand {{ width: 1fr; }}
     #device {{ width: 1fr; text-align: right; color: $text-muted; }}
-    #now {{ height: 2; margin: 1 1 0 1; }}
+    #info {{ height: 8; margin: 1 1 0 1; }}
+    #side {{ padding-left: 2; }}
+    #now {{ height: 2; margin-top: 2; }}
+    #side Progress {{ margin-top: 2; }}
     #vis {{ height: 1fr; min-height: 4; max-height: 12; margin: 1 1 0 1; }}
-    #progress {{ margin: 1 1 0 1; }}
     #keys {{ height: 1; margin: 1 1 0 1; color: #6a6a6a; }}
     #status {{ height: 1; margin: 1 1 0 1; }}
     #cmd {{ border: round #3a3a3a; background: #0f0f0f; padding: 0 1; }}
@@ -71,9 +74,12 @@ class CmdfyApp(App):
         with Horizontal(id="header"):
             yield Static(id="brand")
             yield Static(id="device")
-        yield NowPlaying(id="now")
+        with Horizontal(id="info"):
+            yield Cover(id="cover")
+            with Vertical(id="side"):
+                yield NowPlaying(id="now")
+                yield Progress(id="progress")
         yield Visualizer(self.source, id="vis")
-        yield Progress(id="progress")
         yield Static(KEYS, id="keys")
         yield Static(id="status")
         yield Input(
@@ -105,6 +111,13 @@ class CmdfyApp(App):
         self.call_from_thread(self._apply, st, err)
 
     def _apply(self, st: PlaybackState | None, err: str | None) -> None:
+        if st and (self.state is None or st.track_id != self.state.track_id):
+            set_track = getattr(self.source, "set_track", None)
+            if set_track:
+                set_track(st.track_id)
+            self.load_cover(st)
+        elif st is None and self.state is not None:
+            self._apply_cover(None, None)
         self.state = st
         self.source.playing = bool(st and st.is_playing)
         self.query_one(NowPlaying).show(st)
@@ -118,11 +131,31 @@ class CmdfyApp(App):
                 device.append(f" · {st.volume}%")
         device.append(f"  ♫ {self.source.name}", style="dim")
         if getattr(self.source, "error", None):
-            device.append(" (falhou)", style="red")
+            device.append(" (captura falhou)", style="red")
         self.query_one("#device", Static).update(device)
 
         if err:
             self.set_status(err, error=True)
+
+    @work(thread=True, exclusive=True, group="cover")
+    def load_cover(self, st: PlaybackState) -> None:
+        try:
+            img = self.player.cover(st)
+        except Exception:
+            img = None  # sem capa (rede, faixa local): segue com a paleta padrão
+        if img is None:
+            self.call_from_thread(self._apply_cover, None, None)
+            return
+        art = pixelate(img)
+        self.call_from_thread(self._apply_cover, to_text(art), palette(img))
+
+    def _apply_cover(self, art: Text | None, colors: list[str] | None) -> None:
+        cover = self.query_one(Cover)
+        if art is None:
+            cover.clear()
+        else:
+            cover.update(art)
+        self.query_one(Visualizer).palette = colors or list(GRADIENT)
 
     def _tick(self) -> None:
         self.query_one(Progress).refresh()

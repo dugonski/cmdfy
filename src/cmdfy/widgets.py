@@ -41,6 +41,23 @@ class NowPlaying(Static):
         self.update(text)
 
 
+class Cover(Static):
+    """Capa do álbum em pixel art."""
+
+    DEFAULT_CSS = "Cover { width: 16; height: 8; }"
+
+    def on_mount(self) -> None:
+        self.clear()
+
+    def clear(self) -> None:
+        empty = Text()
+        for row in range(8):
+            if row:
+                empty.append("\n")
+            empty.append("♪".center(16) if row == 3 else " " * 16, style="on #1a1a1a grey35")
+        self.update(empty)
+
+
 class Progress(Widget):
     DEFAULT_CSS = "Progress { height: 1; }"
 
@@ -70,6 +87,7 @@ class Visualizer(Widget):
     def __init__(self, source: AudioSource, **kwargs) -> None:
         super().__init__(**kwargs)
         self.source = source
+        self.palette: list[str] = list(GRADIENT)  # trocada pela paleta da capa
         self._levels = np.zeros(0)
 
     def on_mount(self) -> None:
@@ -95,12 +113,16 @@ class Visualizer(Widget):
         text = Text()
         for row in range(h):
             base = (h - 1 - row) * 8
-            color = GRADIENT[min(len(GRADIENT) - 1, (h - 1 - row) * len(GRADIENT) // h)]
+            color = self._row_color(row, h)
             line = "".join(EIGHTHS[min(8, max(0, e - base))] + " " for e in eighths)[:w]
             text.append(line, style=color)
             if row < h - 1:
                 text.append("\n")
         return text
+
+    def _row_color(self, row: int, h: int) -> str:
+        pal = self.palette
+        return pal[min(len(pal) - 1, (h - 1 - row) * len(pal) // h)]
 
     def _render_wave(self, w: int, h: int) -> Text:
         xs, ys = w * 2, h * 4
@@ -115,7 +137,10 @@ class Visualizer(Widget):
             prev = y[x]
         text = Text()
         for row in range(h):
-            text.append("".join(chr(0x2800 + c) for c in cells[row]), style=GREEN)
+            # mais claro no centro (perto do zero da onda), mais escuro nas pontas
+            dist = abs(row - (h - 1) / 2) / max(1, h / 2)
+            color = self.palette[int((1 - dist) * (len(self.palette) - 1))]
+            text.append("".join(chr(0x2800 + c) for c in cells[row]), style=color)
             if row < h - 1:
                 text.append("\n")
         return text
