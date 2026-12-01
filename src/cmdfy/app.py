@@ -105,6 +105,10 @@ class CmdfyApp(App):
         self.call_from_thread(self._apply, st, err)
 
     def _apply(self, st: PlaybackState | None, err: str | None) -> None:
+        if st and (self.state is None or st.track_id != self.state.track_id):
+            set_track = getattr(self.source, "set_track", None)
+            if set_track:
+                set_track(st.track_id)
         self.state = st
         self.source.playing = bool(st and st.is_playing)
         self.query_one(NowPlaying).show(st)
@@ -118,7 +122,7 @@ class CmdfyApp(App):
                 device.append(f" · {st.volume}%")
         device.append(f"  ♫ {self.source.name}", style="dim")
         if getattr(self.source, "error", None):
-            device.append(" (falhou)", style="red")
+            device.append(" (captura falhou)", style="red")
         self.query_one("#device", Static).update(device)
 
         if err:
