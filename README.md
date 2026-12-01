@@ -49,7 +49,7 @@ Comandos: `/next`, `/prev`, `/play`, `/pause`, `/search <termo>`, `/vol <0-100>`
 
 ## Visualizador
 
-O cmdfy captura o áudio que sai nos alto-falantes e calcula o espectro com FFT. Se a captura não estiver disponível, ele usa uma animação simulada.
+O cmdfy captura o áudio que sai nos alto-falantes e calcula o espectro com FFT. Quando a música toca em outro aparelho (celular, caixa de som, TV), o computador fica em silêncio e o cmdfy troca sozinho para uma animação simulada, com andamento próprio para cada faixa. Assim que volta a ter som no computador, a captura real assume de novo. O canto superior direito mostra qual das duas está ativa.
 
 | Sistema | O que precisa |
 |---|---|
