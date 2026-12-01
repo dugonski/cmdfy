@@ -43,9 +43,14 @@ cmdfy --demo
 | `+` / `-` | volume |
 | `v` | alterna barras, onda e desligado |
 | `/` | abre a caixa de comandos |
+| `?` | mostra os atalhos |
 | `q` | sai |
 
 Comandos: `/next`, `/prev`, `/play`, `/pause`, `/search <termo>`, `/vol <0-100>`, `/seek <m:ss>`, `/shuffle`, `/like`, `/device [número]`, `/vis barras|onda|off`, `/help`, `/quit`. Texto sem `/` vira busca.
+
+## Layout
+
+A tela se adapta ao tamanho da janela. Em janelas médias ou baixas, o cartão da faixa e a capa encolhem. Em janelas estreitas, a capa some e o texto longo é cortado com `…`. Em janelas muito baixas, as ondas somem e ficam só a faixa, o progresso e o comando.
 
 ## Capa e cores
 
