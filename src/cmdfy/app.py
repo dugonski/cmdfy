@@ -7,7 +7,7 @@ import sys
 from collections.abc import Callable
 
 from rich.text import Text
-from textual import work
+from textual import events, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -18,7 +18,7 @@ from cmdfy import __version__, config
 from cmdfy.audio import AudioSource, open_source
 from cmdfy.commands import COMMANDS, matching, parse_time
 from cmdfy.player import DemoPlayer, PlaybackState, SpotifyPlayer, explain
-from cmdfy.cover import palette, pixelate, to_text
+from cmdfy.cover import palette, pixelate
 from cmdfy.widgets import GRADIENT, GREEN, Cover, NowPlaying, Progress, Visualizer
 
 KEYS = "espaço pausa · n/p faixa · ←/→ 10s · +/- vol · v visual · / comandos · q sair"
@@ -29,21 +29,45 @@ class CmdfyApp(App):
     AUTO_FOCUS = None
     ENABLE_COMMAND_PALETTE = False
 
-    CSS = f"""
-    Screen {{ background: #0f0f0f; padding: 0 1; }}
-    #header {{ height: 3; border: round {GREEN}; padding: 0 1; }}
-    #brand {{ width: 1fr; }}
-    #device {{ width: 1fr; text-align: right; color: $text-muted; }}
-    #info {{ height: 8; margin: 1 1 0 1; }}
-    #side {{ padding-left: 2; }}
-    #now {{ height: 2; margin-top: 2; }}
-    #side Progress {{ margin-top: 2; }}
-    #vis {{ height: 1fr; min-height: 4; max-height: 12; margin: 1 1 0 1; }}
-    #keys {{ height: 1; margin: 1 1 0 1; color: #6a6a6a; }}
-    #status {{ height: 1; margin: 1 1 0 1; }}
-    #cmd {{ border: round #3a3a3a; background: #0f0f0f; padding: 0 1; }}
-    #cmd:focus {{ border: round {GREEN}; }}
-    #hints {{ height: auto; margin: 0 2; }}
+    # breakpoints do layout responsivo
+    MEDIUM_WIDTH = 80  # abaixo disso o cartão e a capa encolhem
+    NARROW_WIDTH = 56  # abaixo disso a capa some
+    SHORT_HEIGHT = 24  # abaixo disso as ondas encolhem
+    TINY_HEIGHT = 17  # abaixo disso as ondas somem
+
+    CSS = """
+    Screen { background: #0f0f0f; padding: 1 3; }
+    #header { height: 1; }
+    #brand { width: 1fr; }
+    #device { width: auto; color: #6a6a6a; }
+    #info { height: 10; margin-top: 1; border: round #2a2a2a; padding: 0 2; }
+    #side { padding-left: 3; }
+    #now { height: 2; margin-top: 2; }
+    #side Progress { margin-top: 2; }
+    #vis { height: 1fr; max-height: 10; margin-top: 1; }
+    #status { height: 1; margin-top: 1; }
+    #cmd { height: 2; border: none; border-top: solid #262626; background: #0f0f0f; padding: 0; }
+    #cmd:focus { border-top: solid #4a4a4a; background: #0f0f0f; background-tint: #000000 0%; }
+    #hints { height: auto; margin: 0 1; }
+
+    /* janela média ou baixa: cartão compacto, capa pela metade */
+    Screen.-compact #info { height: 6; }
+    Screen.-compact #side { padding-left: 2; }
+    Screen.-compact #now { margin-top: 0; }
+    Screen.-compact #side Progress { margin-top: 1; }
+
+    /* janela estreita: sem capa, menos respiro */
+    Screen.-narrow { padding: 0 1; }
+    Screen.-narrow #cover { display: none; }
+    Screen.-narrow #side { padding-left: 0; }
+    Screen.-narrow #info { padding: 0 1; }
+    Screen.-narrow #device { display: none; }
+
+    /* janela baixa: ondas menores; muito baixa: sem ondas */
+    Screen.-short { padding-top: 0; }
+    Screen.-short #vis { max-height: 5; }
+    Screen.-short #status { margin-top: 0; }
+    Screen.-tiny #vis { display: none; }
     """
 
     BINDINGS = [
@@ -56,6 +80,7 @@ class CmdfyApp(App):
         Binding("minus", "vol(-5)", show=False),
         Binding("v", "cycle_vis", show=False),
         Binding("slash", "command", show=False),
+        Binding("question_mark", "show_keys", show=False),
         Binding("escape", "leave_input", show=False),
         Binding("q", "quit", show=False),
         Binding("ctrl+c", "quit", show=False, priority=True),
@@ -80,10 +105,9 @@ class CmdfyApp(App):
                 yield NowPlaying(id="now")
                 yield Progress(id="progress")
         yield Visualizer(self.source, id="vis")
-        yield Static(KEYS, id="keys")
         yield Static(id="status")
         yield Input(
-            placeholder="digite / para ver os comandos",
+            placeholder="›  /comandos   ? atalhos",
             id="cmd",
             select_on_focus=False,
             suggester=SuggestFromList([c.name for c in COMMANDS], case_sensitive=False),
@@ -95,11 +119,28 @@ class CmdfyApp(App):
         brand.append("cmdfy", style="bold")
         brand.append(f" v{__version__}", style="dim")
         self.query_one("#brand", Static).update(brand)
+        self._fit(self.size.width, self.size.height)
         self.set_interval(1.0, self.poll)
         self.set_interval(0.25, self._tick)
         self.poll()
         if self._notice:
             self.set_status(self._notice, error=True)
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._fit(event.size.width, event.size.height)
+
+    def _fit(self, width: int, height: int) -> None:
+        """Liga as classes de tamanho que o CSS usa para adaptar o layout."""
+        screen = self.screen
+        compact = width < self.MEDIUM_WIDTH or height < self.SHORT_HEIGHT
+        screen.set_class(compact, "-compact")
+        screen.set_class(width < self.NARROW_WIDTH, "-narrow")
+        screen.set_class(height < self.SHORT_HEIGHT, "-short")
+        screen.set_class(height < self.TINY_HEIGHT, "-tiny")
+        cover = self.query_one(Cover)
+        if cover.has_class("-compact") != compact:
+            cover.set_class(compact, "-compact")
+            cover.refresh(layout=True)
 
     # ── estado do player ──────────────────────────────────────────────────
     @work(thread=True, exclusive=True, group="poll")
@@ -146,15 +187,10 @@ class CmdfyApp(App):
         if img is None:
             self.call_from_thread(self._apply_cover, None, None)
             return
-        art = pixelate(img)
-        self.call_from_thread(self._apply_cover, to_text(art), palette(img))
+        self.call_from_thread(self._apply_cover, pixelate(img), palette(img))
 
-    def _apply_cover(self, art: Text | None, colors: list[str] | None) -> None:
-        cover = self.query_one(Cover)
-        if art is None:
-            cover.clear()
-        else:
-            cover.update(art)
+    def _apply_cover(self, art, colors: list[str] | None) -> None:
+        self.query_one(Cover).set_image(art)
         self.query_one(Visualizer).palette = colors or list(GRADIENT)
 
     def _tick(self) -> None:
@@ -203,6 +239,9 @@ class CmdfyApp(App):
             target = max(0, min(100, self.state.volume + delta))
             self.state.volume = target
             self.run_player(self.player.volume, target, done=f"volume {target}%")
+
+    def action_show_keys(self) -> None:
+        self.set_status(KEYS)
 
     def action_cycle_vis(self) -> None:
         vis = self.query_one(Visualizer)

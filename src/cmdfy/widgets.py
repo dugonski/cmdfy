@@ -9,6 +9,7 @@ from textual.widget import Widget
 from textual.widgets import Static
 
 from cmdfy.audio import AudioSource
+from cmdfy.cover import shrink, to_text
 from cmdfy.player import PlaybackState
 
 GREEN = "#1db954"
@@ -38,24 +39,39 @@ class NowPlaying(Static):
             text.append(st.artist, style="")
             if st.album:
                 text.append(f" · {st.album}", style="dim")
+        text.no_wrap = True
+        text.overflow = "ellipsis"  # nome longo vira "…" em vez de quebrar a linha
         self.update(text)
 
 
-class Cover(Static):
-    """Capa do álbum em pixel art."""
+class Cover(Widget):
+    """Capa do álbum em pixel art. Com a classe -compact, encolhe para a metade."""
 
-    DEFAULT_CSS = "Cover { width: 16; height: 8; }"
+    DEFAULT_CSS = """
+    Cover { width: 16; height: 8; }
+    Cover.-compact { width: 8; height: 4; }
+    """
 
-    def on_mount(self) -> None:
-        self.clear()
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.image = None  # PIL.Image 16x16 já em pixel art
 
-    def clear(self) -> None:
-        empty = Text()
-        for row in range(8):
-            if row:
-                empty.append("\n")
-            empty.append("♪".center(16) if row == 3 else " " * 16, style="on #1a1a1a grey35")
-        self.update(empty)
+    def set_image(self, image) -> None:
+        self.image = image
+        self.refresh()
+
+    def render(self) -> Text:
+        size = 8 if self.has_class("-compact") else 16
+        if self.image is None:
+            empty = Text()
+            for row in range(size // 2):
+                if row:
+                    empty.append("\n")
+                mark = "♪".center(size) if row == size // 4 - (1 if size == 16 else 0) else " " * size
+                empty.append(mark, style="on #1a1a1a grey35")
+            return empty
+        img = self.image if size == 16 else shrink(self.image, size)
+        return to_text(img)
 
 
 class Progress(Widget):

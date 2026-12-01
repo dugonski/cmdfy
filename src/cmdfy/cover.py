@@ -24,6 +24,11 @@ def pixelate(img: Image.Image, size: int = ART_SIZE, colors: int = ART_COLORS) -
     return small.quantize(colors=colors, method=Image.Quantize.MEDIANCUT).convert("RGB")
 
 
+def shrink(img: Image.Image, size: int) -> Image.Image:
+    """Versão menor da pixel art, para janelas estreitas."""
+    return img.resize((size, size), Image.Resampling.BOX)
+
+
 def to_text(img: Image.Image) -> Text:
     """Desenha a imagem com meio-blocos: cada caractere mostra dois pixels, um em cima do outro."""
     w, h = img.size

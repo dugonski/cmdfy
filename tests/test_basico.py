@@ -112,3 +112,25 @@ def test_capa_vira_pixel_art_e_paleta():
     cores = palette(img)
     assert len(cores) == 8 and all(c.startswith("#") and len(c) == 7 for c in cores)
     assert palette(demo_cover(0)) != palette(demo_cover(2))  # cada capa, uma paleta
+
+
+def test_layout_se_adapta_ao_tamanho_da_janela():
+    from cmdfy.widgets import Cover
+
+    async def run():
+        app = CmdfyApp(DemoPlayer(), SimulatedSource())
+        async with app.run_test(size=(100, 32)) as pilot:
+            await pilot.pause(0.2)
+            cover = app.query_one(Cover)
+            assert cover.display and cover.size.width == 16
+            await pilot.resize_terminal(70, 26)
+            await pilot.pause(0.2)
+            assert cover.size.width == 8  # janela média: capa pela metade
+            await pilot.resize_terminal(48, 22)
+            await pilot.pause(0.2)
+            assert app.screen.has_class("-narrow") and cover.size.width == 0  # estreita: sem capa
+            await pilot.resize_terminal(90, 15)
+            await pilot.pause(0.2)
+            assert app.query_one(Visualizer).size.height == 0  # muito baixa: sem ondas
+
+    asyncio.run(run())
