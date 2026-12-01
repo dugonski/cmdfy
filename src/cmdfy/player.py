@@ -29,6 +29,7 @@ class PlaybackState:
     volume: int | None
     shuffle: bool
     track_id: str | None = None
+    image_url: str | None = None
     fetched_at: float = field(default_factory=time.monotonic)
 
     def progress_now(self) -> int:
@@ -95,9 +96,13 @@ class SpotifyPlayer:
         if item.get("type") == "episode":
             artist = (item.get("show") or {}).get("name", "")
             album = "podcast"
+            images = item.get("images") or []
         else:
             artist = ", ".join(a["name"] for a in item.get("artists", []))
             album = (item.get("album") or {}).get("name", "")
+            images = (item.get("album") or {}).get("images") or []
+        # a spotify manda da maior para a menor; a menor (64px) já basta para a pixel art
+        image_url = images[-1]["url"] if images else None
         return PlaybackState(
             title=item.get("name", ""),
             artist=artist,
@@ -109,7 +114,13 @@ class SpotifyPlayer:
             volume=device.get("volume_percent"),
             shuffle=bool(pb.get("shuffle_state")),
             track_id=item.get("id"),
+            image_url=image_url,
         )
+
+    def cover(self, st: PlaybackState):
+        from cmdfy.cover import fetch
+
+        return fetch(st.image_url) if st.image_url else None
 
     def play(self) -> None:
         self.sp.start_playback()
@@ -192,6 +203,11 @@ class DemoPlayer:
             title, artist, album, duration, self._pos(), self._playing,
             "Demonstração", self._volume, self._shuffle, str(self._index),
         )
+
+    def cover(self, st: PlaybackState):
+        from cmdfy.cover import demo_cover
+
+        return demo_cover(int(st.track_id or 0))
 
     def play(self) -> None:
         self._set_pos(self._pos())

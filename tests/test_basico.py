@@ -98,3 +98,17 @@ def test_simulacao_muda_por_faixa():
     c = SimulatedSource()
     c.set_track("faixa-1")
     assert (c._bpm, c._seed) == (a._bpm, a._seed)
+
+
+def test_capa_vira_pixel_art_e_paleta():
+    from cmdfy.cover import demo_cover, palette, pixelate, to_text
+
+    img = demo_cover(0)
+    art = pixelate(img)
+    assert art.size == (16, 16)
+    assert len(art.getcolors()) <= 12
+    assert len(to_text(art).plain.splitlines()) == 8
+
+    cores = palette(img)
+    assert len(cores) == 8 and all(c.startswith("#") and len(c) == 7 for c in cores)
+    assert palette(demo_cover(0)) != palette(demo_cover(2))  # cada capa, uma paleta
