@@ -9,11 +9,11 @@ from textual.widget import Widget
 from textual.binding import Binding
 from textual.widgets import Input, Static
 
-from cmdfy.audio import AudioSource
-from cmdfy.cover import shrink, to_text
-from cmdfy.commands import matching
-from cmdfy.history import History
-from cmdfy.player import PlaybackState
+from dev_spotify.audio import AudioSource
+from dev_spotify.cover import shrink, to_text
+from dev_spotify.commands import matching
+from dev_spotify.history import History
+from dev_spotify.player import PlaybackState
 
 GREEN = "#1db954"
 EIGHTHS = " ▁▂▃▄▅▆▇█"

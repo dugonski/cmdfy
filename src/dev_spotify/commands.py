@@ -25,7 +25,7 @@ COMMANDS = [
     Command("/device", "[número]", "lista os aparelhos ou troca de aparelho"),
     Command("/vis", "barras|onda|off", "muda o visualizador"),
     Command("/help", "", "mostra os comandos e atalhos"),
-    Command("/quit", "", "sai do cmdfy"),
+    Command("/quit", "", "sai do dev-spotify"),
 ]
 
 

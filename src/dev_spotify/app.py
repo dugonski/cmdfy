@@ -1,4 +1,4 @@
-"""Aplicativo principal do cmdfy."""
+"""Aplicativo principal do dev-spotify."""
 
 from __future__ import annotations
 
@@ -14,19 +14,19 @@ from textual.containers import Horizontal, Vertical
 from textual.suggester import SuggestFromList
 from textual.widgets import Input, Static
 
-from cmdfy import __version__, config
-from cmdfy.audio import AudioSource, open_source
-from cmdfy.commands import COMMANDS, matching, parse_time
-from cmdfy.player import DemoPlayer, PlaybackState, SpotifyPlayer, explain
-from cmdfy.cover import palette, pixelate
-from cmdfy.history import History
-from cmdfy.widgets import GRADIENT, GREEN, CommandInput, Cover, NowPlaying, Progress, Visualizer
+from dev_spotify import __version__, config
+from dev_spotify.audio import AudioSource, open_source
+from dev_spotify.commands import COMMANDS, matching, parse_time
+from dev_spotify.player import DemoPlayer, PlaybackState, SpotifyPlayer, explain
+from dev_spotify.cover import palette, pixelate
+from dev_spotify.history import History
+from dev_spotify.widgets import GRADIENT, GREEN, CommandInput, Cover, NowPlaying, Progress, Visualizer
 
 KEYS = "espaço pausa · n/p faixa · ←/→ 10s · +/- vol · v visual · / comandos · q sair"
 
 
-class CmdfyApp(App):
-    TITLE = "cmdfy"
+class DevSpotifyApp(App):
+    TITLE = "dev-spotify"
     AUTO_FOCUS = None
     ENABLE_COMMAND_PALETTE = False
 
@@ -122,7 +122,7 @@ class CmdfyApp(App):
 
     def on_mount(self) -> None:
         brand = Text("♪ ", style=GREEN)
-        brand.append("cmdfy", style="bold")
+        brand.append("dev-spotify", style="bold")
         brand.append(f" v{__version__}", style="dim")
         self.query_one("#brand", Static).update(brand)
         self._fit(self.size.width, self.size.height)
@@ -388,7 +388,7 @@ class CmdfyApp(App):
 
 
 SETUP_HELP = """\
-cmdfy precisa de um client id do spotify.
+dev-spotify precisa de um client id do spotify.
 
   1. crie um app em https://developer.spotify.com/dashboard
   2. em redirect uris, adicione: {redirect}
@@ -397,20 +397,22 @@ cmdfy precisa de um client id do spotify.
 
        client_id = "seu-client-id"
 
-     ou exporte a variável CMDFY_CLIENT_ID.
+     ou exporte a variável DEV_SPOTIFY_CLIENT_ID.
 
-para testar sem spotify: cmdfy --demo
+para testar sem spotify: dev-spotify --demo
 """
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="cmdfy", description="player do spotify no terminal")
+    parser = argparse.ArgumentParser(prog="dev-spotify", description="player do spotify no terminal")
     parser.add_argument("--demo", action="store_true", help="roda com um player falso, sem spotify")
     parser.add_argument("--sem-audio", action="store_true", help="não captura o áudio; usa a simulação")
     parser.add_argument("--logout", action="store_true", help="apaga o login salvo")
-    parser.add_argument("--version", action="version", version=f"cmdfy {__version__}")
+    parser.add_argument("--version", action="version", version=f"dev-spotify {__version__}")
     args = parser.parse_args(argv)
 
+    if config.migrate_old_config():
+        print(f"configuração movida para {config.config_dir()}")
     cfg = config.load()
 
     if args.logout:
@@ -433,7 +435,7 @@ def main(argv: list[str] | None = None) -> None:
 
     source, notice = open_source(cfg.audio_device, force_simulated=args.sem_audio)
     history = History(config.config_dir() / "historico")
-    CmdfyApp(player, source, notice, history).run()
+    DevSpotifyApp(player, source, notice, history).run()
 
 
 if __name__ == "__main__":

@@ -3,11 +3,11 @@ import asyncio
 import numpy as np
 import pytest
 
-from cmdfy.app import CmdfyApp
-from cmdfy.audio import RATE, WINDOW, SimulatedSource, spectrum_bands
-from cmdfy.commands import matching, parse_time
-from cmdfy.player import DemoPlayer
-from cmdfy.widgets import Visualizer, fmt_ms
+from dev_spotify.app import DevSpotifyApp
+from dev_spotify.audio import RATE, WINDOW, SimulatedSource, spectrum_bands
+from dev_spotify.commands import matching, parse_time
+from dev_spotify.player import DemoPlayer
+from dev_spotify.widgets import Visualizer, fmt_ms
 
 
 def test_seno_de_1khz_cai_na_banda_certa():
@@ -40,7 +40,7 @@ def test_autocomplete():
 def test_app_demo_responde_aos_atalhos():
     async def run():
         player = DemoPlayer()
-        app = CmdfyApp(player, SimulatedSource())
+        app = DevSpotifyApp(player, SimulatedSource())
         async with app.run_test(size=(90, 30)) as pilot:
             await pilot.pause(0.3)
             assert app.state.title == "Neon Sobre o Asfalto"
@@ -80,7 +80,7 @@ class FakeLoopback:
 
 
 def test_som_em_outro_aparelho_usa_simulacao():
-    from cmdfy.audio import AutoSource
+    from dev_spotify.audio import AutoSource
 
     lb = FakeLoopback()
     src = AutoSource(lb, SimulatedSource())
@@ -101,7 +101,7 @@ def test_simulacao_muda_por_faixa():
 
 
 def test_capa_vira_pixel_art_e_paleta():
-    from cmdfy.cover import demo_cover, palette, pixelate, to_text
+    from dev_spotify.cover import demo_cover, palette, pixelate, to_text
 
     img = demo_cover(0)
     art = pixelate(img)
@@ -115,10 +115,10 @@ def test_capa_vira_pixel_art_e_paleta():
 
 
 def test_layout_se_adapta_ao_tamanho_da_janela():
-    from cmdfy.widgets import Cover
+    from dev_spotify.widgets import Cover
 
     async def run():
-        app = CmdfyApp(DemoPlayer(), SimulatedSource())
+        app = DevSpotifyApp(DemoPlayer(), SimulatedSource())
         async with app.run_test(size=(100, 32)) as pilot:
             await pilot.pause(0.2)
             cover = app.query_one(Cover)
@@ -137,7 +137,7 @@ def test_layout_se_adapta_ao_tamanho_da_janela():
 
 
 def test_historico_navega_e_salva(tmp_path):
-    from cmdfy.history import History
+    from dev_spotify.history import History
 
     arquivo = tmp_path / "historico"
     h = History(arquivo)
@@ -157,10 +157,10 @@ def test_historico_navega_e_salva(tmp_path):
 
 
 def test_seta_para_cima_recupera_comando():
-    from cmdfy.history import History
+    from dev_spotify.history import History
 
     async def run():
-        app = CmdfyApp(DemoPlayer(), SimulatedSource(), history=History())
+        app = DevSpotifyApp(DemoPlayer(), SimulatedSource(), history=History())
         async with app.run_test(size=(90, 30)) as pilot:
             await pilot.press("slash", *"vol", "space", "5", "0", "enter")
             await pilot.press("slash", "n", "e", "x", "t", "enter")
@@ -178,7 +178,7 @@ def test_seta_para_cima_recupera_comando():
 
 def test_tab_completa_com_o_primeiro_da_lista():
     async def run():
-        app = CmdfyApp(DemoPlayer(), SimulatedSource())
+        app = DevSpotifyApp(DemoPlayer(), SimulatedSource())
         async with app.run_test(size=(90, 30)) as pilot:
             cmd = app.query_one("#cmd")
             await pilot.press("slash", "p", "tab")
@@ -194,3 +194,17 @@ def test_tab_completa_com_o_primeiro_da_lista():
             assert cmd.value == "/xyz"
 
     asyncio.run(run())
+
+
+def test_migra_configuracao_do_nome_antigo(tmp_path, monkeypatch):
+    from dev_spotify import config
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    antiga = tmp_path / "cmdfy"
+    antiga.mkdir()
+    (antiga / "config.toml").write_text('client_id = "abc"\n')
+
+    assert config.migrate_old_config() is True
+    assert not antiga.exists()
+    assert config.load().client_id == "abc"
+    assert config.migrate_old_config() is False  # só migra uma vez

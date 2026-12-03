@@ -60,7 +60,7 @@ def explain(exc: Exception) -> str:
         if exc.http_status == 429:
             return "muitas requisições · aguarde alguns segundos"
         if exc.http_status == 401:
-            return "sessão expirada · rode cmdfy --logout e entre de novo"
+            return "sessão expirada · rode dev-spotify --logout e entre de novo"
         return f"erro do spotify ({exc.http_status})"
     if isinstance(exc, (ConnectionError, Timeout)):
         return "sem conexão com o spotify"
@@ -118,7 +118,7 @@ class SpotifyPlayer:
         )
 
     def cover(self, st: PlaybackState):
-        from cmdfy.cover import fetch
+        from dev_spotify.cover import fetch
 
         return fetch(st.image_url) if st.image_url else None
 
@@ -205,7 +205,7 @@ class DemoPlayer:
         )
 
     def cover(self, st: PlaybackState):
-        from cmdfy.cover import demo_cover
+        from dev_spotify.cover import demo_cover
 
         return demo_cover(int(st.track_id or 0))
 

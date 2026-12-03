@@ -80,7 +80,7 @@ class LoopbackSource(AudioSource):
         self._lock = threading.Lock()
         self._running = True
         self.error: Exception | None = None
-        self._thread = threading.Thread(target=self._run, name="cmdfy-audio", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="dev-spotify-audio", daemon=True)
         self._thread.start()
 
     def _run(self) -> None:

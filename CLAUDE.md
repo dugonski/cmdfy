@@ -1,4 +1,4 @@
-# cmdfy
+# dev-spotify
 
 Player do Spotify no terminal, no estilo do Claude Code: mostra o que está tocando, controla a reprodução e desenha as ondas sonoras.
 
@@ -45,7 +45,7 @@ O changelog das releases é montado a partir desses prefixos (`.github/changelog
 
 - Segue o [SemVer](https://semver.org/lang/pt-BR/): `MAJOR.MINOR.PATCH`.
 - Versão inicial: `0.1.0`. Enquanto estiver em `0.x`, uma quebra de compatibilidade sobe o MINOR.
-- Fonte única: o campo `version` do `pyproject.toml`. O código lê a versão com `importlib.metadata.version("cmdfy")`, sem repetir o número em outro lugar.
+- Fonte única: o campo `version` do `pyproject.toml`. O código lê a versão com `importlib.metadata.version("dev-spotify")`, sem repetir o número em outro lugar.
 - Como subir: `feat:` sobe o MINOR, `fix:` e `perf:` sobem o PATCH. Os outros tipos não geram versão sozinhos.
 - A versão sobe num commit próprio, `chore: sobe a versao para X.Y.Z`, feito na `dev` antes de ir para a `main`.
 - Cada release ganha a tag `vX.Y.Z` na `main`.
